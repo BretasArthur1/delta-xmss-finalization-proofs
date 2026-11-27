@@ -1,0 +1,143 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\usepackage{hyperref}
+\usepackage[capitalise]{cleveref}
+
+\newtheorem{lemma}{Lemma}
+\newtheorem{theorem}{Theorem}
+\theoremstyle{definition}
+\newtheorem{definition}{Definition}
+
+\title{Applying Delta-XMSS to Finalization Proofs in Solana's Post-Quantum Alpenglow}
+\author{Arthur Bretas Oliveira}
+\date{}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Alpenglow, the consensus protocol designed for Solana, has a post-quantum
+adaptation that replaces aggregate BLS signatures with one-time hash-based
+signatures. Each validator commits to a Merkle tree of one-time keys per epoch
+and registers only the root on chain. Validators exchange all of their
+one-time public keys before the epoch, so votes inside consensus carry no
+Merkle authentication path. Clients outside consensus do not hold those keys.
+A proof that a block is final must therefore carry, for every signature, the
+one-time public key and a 456-byte path to the on-chain root. That path is 19
+times larger than the 24-byte signature on a finalization vote, and the white
+paper defines no format for such proofs. These proofs are repetitive: the same
+validators sign slot after slot, and consecutive paths from one validator
+share most of their nodes. Delta-XMSS removes the same redundancy in ordinary
+XMSS by sending only the nodes that changed. We adapt its delta encoding to
+the post-quantum Alpenglow tree, where leaves are addressed by slot and
+message type, proofs carry many signers, and signers can be missing. We prove
+that a verifier accepts a delta-encoded proof exactly when it accepts the full
+one, and we measure proof size and verifier work against full paths under the
+current Solana stake distribution.
+\end{abstract}
+
+\section{Introduction}
+\label{sec:intro}
+Alpenglow is the consensus protocol that Anza designed for
+Solana~\cite{kniep2026alpenglow}. Its votes and certificates use
+elliptic-curve signatures, which a quantum adversary can break. Version 1.2 of
+the white paper adds a post-quantum adaptation, which its authors call
+Quantumglow. Quantumglow replaces aggregate BLS signatures with Ax, a
+one-time hash-based scheme in the XMSS family~\cite{rfc8391}. Each validator
+builds one Merkle tree of one-time keys per epoch and registers only its root
+on chain. We refer to this adaptation as post-quantum Alpenglow.
+
+Validators avoid the cost of Merkle paths among themselves. Before an epoch
+starts, each validator sends all of its one-time public keys to the others, so
+a vote travels without an authentication path. A party outside consensus, such
+as a light client or a bridge, never receives those keys. To show it that a
+block is final, someone has to send the votes together with, for each
+signature, the one-time public key and its authentication path to the on-chain
+root. The white paper states this requirement in a single paragraph and
+defines no format for it~\cite{kniep2026alpenglow}.
+
+Paths are most of that proof. An Ax hash is 24 bytes and the tree has 19
+levels, so each path is 456 bytes. The signature on a finalization vote is one
+24-byte value, 19 times smaller than the path that authenticates it. With a
+block time of 200\,ms, a client that follows the chain receives these paths
+for every signer in every proof, five times per second.
+
+Delta-XMSS~\cite{andre2026deltaxmss} removes this kind of redundancy in
+ordinary XMSS. Consecutive signatures from one signer share most of their
+authentication path, so the signer sends only the nodes that changed and the
+receiver rebuilds the rest from the path it already holds. For signature index
+$\mathit{idx}$ that is $\nu(\mathit{idx})+1$ nodes instead of $h$, where $\nu$
+counts the trailing one bits of $\mathit{idx}$: two nodes on average.
+
+External finalization proofs look like the same setting. The same validators
+sign slot after slot, and each one's leaves move forward through a tree that
+stays fixed for the epoch. A client that follows the chain can keep the paths
+it has already verified. Our hypothesis is that a delta encoding of
+authentication paths removes most of the path bytes from these proofs. We test
+it in \cref{sec:eval}.
+
+Delta-XMSS cannot be applied as published. It assumes a single signer whose
+index advances by one and whose messages all arrive in order. In post-quantum
+Alpenglow a leaf is addressed by slot and message type, one proof carries
+votes from many validators, and a validator may be missing from any given
+proof. We adapt the encoding to these conditions.
+
+Our contributions are:
+\begin{itemize}
+  \item A cost model for external finalization proofs in post-quantum
+    Alpenglow as specified. It shows that authentication paths make up most of
+    the proof (\cref{sec:pq-alpenglow}).
+  \item A delta encoding of authentication paths for the Ax tree that handles
+    leaves addressed by slot and message type, many signers per proof, and
+    signers missing from a proof. We prove that a verifier accepts a
+    delta-encoded proof exactly when it would accept the same proof with full
+    paths (\cref{sec:method}).
+  \item An implementation, and a comparison of proof size and verifier hash
+    count against full paths under the current Solana stake distribution
+    (\cref{sec:eval}).
+\end{itemize}
+
+\section{Background}
+\label{sec:background}
+\subsection{XMSS}
+% WOTS+, Merkle tree, signature layout~\cite{rfc8391}.
+\subsection{Delta-XMSS}
+% nu(idx) = trailing ones of idx; (nu+1)*n bytes per delta.
+\subsection{Post-quantum Alpenglow and external finalization proofs}
+\label{sec:pq-alpenglow}
+% Ax tree (15 slot levels over 4 message-type levels, 24-byte hashes), leaf
+% pre-sharing among validators, what an external proof must carry, and the
+% cost model: bytes per proof split into signatures and paths.
+
+\section{Related Work}
+\label{sec:related}
+
+\section{Proposed Optimization}
+\label{sec:method}
+% Definitions, algorithm, correctness lemma, security argument.
+
+\section{Evaluation}
+\label{sec:eval}
+\subsection{Setup}
+% Hardware, compiler, parameter sets (e.g. XMSS-SHA2_10_256, _20_256).
+\subsection{Results}
+% Bytes per signature, receiver hashes, encode/decode cycles.
+
+\section{Discussion and Limitations}
+\label{sec:discussion}
+
+\section{Conclusion}
+\label{sec:conclusion}
+
+\bibliographystyle{plain}
+\bibliography{refs}
+
+\end{document}
